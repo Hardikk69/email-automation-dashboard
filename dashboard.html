@@ -843,7 +843,7 @@
             height: 200px !important;
         }
 
-        canvas#heatmapChart {
+        canvas#weekdayChart {
             width: 100% !important;
             height: 160px !important;
         }
@@ -884,12 +884,16 @@
             transition: width .8s cubic-bezier(.2, .7, .2, 1);
         }
 
-        .funnel-fill.s2 {
+        .funnel-fill.day3 {
             background: linear-gradient(90deg, #ff7a63, #ff4d31);
         }
 
-        .funnel-fill.s3 {
+        .funnel-fill.day5 {
             background: linear-gradient(90deg, #34d399, #16a34a);
+        }
+
+        .funnel-fill.day7 {
+            background: linear-gradient(90deg, #a78bfa, #7c3aed);
         }
 
         .funnel-pct {
@@ -904,7 +908,7 @@
         /* PIPELINE */
         .pipeline {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
             gap: 13px;
         }
 
@@ -1151,7 +1155,7 @@
         }
 
         /* Mini bar colors per step */
-        .step-bar-fill.day1 {
+        .step-bar-fill {
             background: linear-gradient(90deg, #ff4d31, #ff7a63);
         }
 
@@ -1161,6 +1165,10 @@
 
         .step-bar-fill.day5 {
             background: linear-gradient(90deg, #16a34a, #4ade80);
+        }
+
+        .step-bar-fill.day7 {
+            background: linear-gradient(90deg, #7c3aed, #a78bfa);
         }
 
         /* Totals row */
@@ -1173,6 +1181,21 @@
         .step-breakdown-row.totals-row .step-lbl {
             color: var(--primary-strong);
             font-weight: 700;
+        }
+
+        /* A/B test rows reuse the step-breakdown look with their own columns */
+        .step-breakdown-row.ab-row {
+            grid-template-columns: 70px 64px 64px repeat(var(--ab-days, 3), 56px) 1fr;
+        }
+
+        .ab-verdict {
+            font-size: 12.5px;
+            color: var(--text-2);
+            padding: 0 2px 6px;
+        }
+
+        .ab-verdict strong {
+            color: var(--text);
         }
 
         /* TABLE */
@@ -1316,6 +1339,21 @@
         .badge.replied {
             color: var(--warning);
             background: var(--warning-soft);
+        }
+
+        .badge.ab {
+            color: var(--info);
+            background: var(--info-soft);
+        }
+
+        .badge.fail {
+            color: var(--danger);
+            background: var(--danger-soft);
+        }
+
+        .badge.none {
+            color: var(--muted);
+            background: var(--surface-alt);
         }
 
         .badge.invalid_email {
@@ -2176,6 +2214,11 @@
                         <div class="panel-title" style="margin-bottom:12px;">Users at a Glance</div>
                         <div style="display:flex;flex-direction:column;gap:9px;" id="global-user-rows"></div>
                     </div>
+                    <div style="margin-top:20px;">
+                        <div class="panel-title">Mail health</div>
+                        <div class="panel-sub">Latest mail-tester score per sender · chart shows the last 30 days</div>
+                        <div class="camp-breakdown" id="global-health"></div>
+                    </div>
                 </div>
 
                 <!-- ===== USER MASTER VIEW ===== -->
@@ -2215,6 +2258,11 @@
                         <div class="panel-title" style="margin-bottom:12px;">Campaign Breakdown</div>
                         <div class="camp-breakdown" id="user-camp-breakdown"></div>
                     </div>
+                    <div style="margin-top:20px;">
+                        <div class="panel-title">Mail health</div>
+                        <div class="panel-sub">Latest mail-tester score · chart shows the last 30 days</div>
+                        <div class="camp-breakdown" id="user-health"></div>
+                    </div>
                 </div>
 
                 <!-- ===== CAMPAIGNS LIST VIEW ===== -->
@@ -2234,6 +2282,7 @@
                 <!-- ===== CAMPAIGN DASHBOARD VIEW ===== -->
                 <div id="main-dash-view">
                     <div class="stat-grid">
+                        <div id="today-card" style="display:contents"></div>
                         <div class="stat-card anim anim-d1">
                             <div class="stat-head"><span class="stat-label">Sent Today</span><span
                                     class="stat-icon red-a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -2315,6 +2364,18 @@
                         </div>
                     </section>
 
+                    <!-- ===== A/B TEST SECTION (shown only when the sheet has 2+ variants) ===== -->
+                    <section class="anim camp-breakdown-section" id="sec-ab" hidden>
+                        <div class="camp-breakdown-header">
+                            <div>
+                                <div class="camp-breakdown-title">A/B Test: Variant Comparison</div>
+                                <div class="camp-breakdown-sub">Reply rate = replied / delivered (sent + replied). Click
+                                    a row to filter the log below</div>
+                            </div>
+                        </div>
+                        <div class="camp-breakdown-body" id="ab-body"></div>
+                    </section>
+
                     <section class="chart-row anim">
                         <div class="panel">
                             <div class="panel-header">
@@ -2342,11 +2403,11 @@
                         <div class="panel">
                             <div class="panel-header">
                                 <div>
-                                    <div class="panel-title">Send Activity by Hour</div>
-                                    <div class="panel-sub">Last 7 days</div>
+                                    <div class="panel-title">Emails by weekday</div>
+                                    <div class="panel-sub">Mon–Fri · last 4 weeks</div>
                                 </div>
                             </div>
-                            <div class="panel-body"><canvas id="heatmapChart"></canvas></div>
+                            <div class="panel-body"><canvas id="weekdayChart"></canvas></div>
                         </div>
                         <div class="panel">
                             <div class="panel-header">
@@ -2367,23 +2428,7 @@
                                 <div class="panel-sub" style="margin-top:2px;">Click any lead for full details</div>
                             </div>
                         </div>
-                        <div class="pipeline">
-                            <div class="pipeline-col">
-                                <div class="pipeline-head"><span class="pipeline-head-label">Day 1 — Intro</span><span
-                                        class="pipeline-badge" id="badge-day1">0</span></div>
-                                <div class="pipeline-cards" id="col-day1"></div>
-                            </div>
-                            <div class="pipeline-col">
-                                <div class="pipeline-head"><span class="pipeline-head-label">Day 3 —
-                                        Follow-up</span><span class="pipeline-badge" id="badge-day3">0</span></div>
-                                <div class="pipeline-cards" id="col-day3"></div>
-                            </div>
-                            <div class="pipeline-col">
-                                <div class="pipeline-head"><span class="pipeline-head-label">Day 5 — Offer</span><span
-                                        class="pipeline-badge" id="badge-day5">0</span></div>
-                                <div class="pipeline-cards" id="col-day5"></div>
-                            </div>
-                        </div>
+                        <div class="pipeline" id="pipeline"></div>
                     </section>
                     <section class="anim" id="sec-log">
                         <div class="panel">
@@ -2405,20 +2450,14 @@
                                         <option value="">All status</option>
                                         <option value="sent">Sent</option>
                                         <option value="replied">Replied</option>
-                                        <option value="failed">Invalid Email</option>
+                                        <option value="invalid_email">Invalid</option>
                                     </select>
                                     <select id="filterStep" onchange="renderTable()">
-                                        <option value="" selected>All days</option>
-                                        <option value="0">Day 1</option>
-                                        <option value="1">Day 2</option>
-                                        <option value="2">Day 3</option>
-                                        <option value="3">Day 4</option>
-                                        <option value="4">Day 5</option>
-                                        <option value="5">Day 6</option>
-                                        <option value="6">Day 7</option>
+                                        <option value="">All days</option>
                                     </select>
+                                    <select id="filterVariant" onchange="renderABTest();renderTable()" hidden></select>
                                     <button class="btn btn-secondary" onclick="exportCSV()">Export</button>
-                                    <button class="btn btn-secondary" onclick="retryFailed()">Retry failed</button>
+                                    <button class="btn btn-secondary" onclick="retryFailed()">Retry invalid</button>
                                 </div>
                             </div>
                             <div class="table-scroll">
@@ -2429,6 +2468,7 @@
                                             <th class="sortable" data-sort="email">Email</th>
                                             <th class="sortable" data-sort="company">Company</th>
                                             <th class="sortable" data-sort="drip_step">Step</th>
+                                            <th class="sortable" data-sort="variant">Variant</th>
                                             <th class="sortable" data-sort="status">Status</th>
                                             <th class="sortable" data-sort="sent_at">Sent At</th>
                                             <th>Subject</th>
@@ -2438,7 +2478,7 @@
                                     </thead>
                                     <tbody id="log-tbody">
                                         <tr>
-                                            <td colspan="8"
+                                            <td colspan="10"
                                                 style="text-align:center;padding:40px;color:var(--muted);font-size:13px">
                                                 Select a campaign to load data.</td>
                                         </tr>
@@ -2455,6 +2495,15 @@
 
     <script>
         /* ============ CONSTANTS ============ */
+        const SPREADSHEET_ID = '14-IiPgMYUHFkXygNvt9l-LS0u2ds3jiMkFfY2Sc_glA';
+        // From File → Share → Publish to web (the 2PACX-… part of the link). Change it together with SPREADSHEET_ID.
+        const PUBLISHED_ID = '2PACX-1vQqp11HSiGkMB86pMUHsN4brWCGRxbp7O7FelTsGOBuJphxF8cX2E2PejkDEYGjmlCaidFPxG0wwVs3';
+        const CONFIG_GID = '1792619565'; // the "config" tab
+        const HEALTH_GID = '1605674126'; // the "health" tab
+        const NOT_PUBLIC_MSG = "Sheet isn't public. Set Share → Anyone with the link → Viewer.";
+        // Shown instead of the raw workspace name. Filtering always uses the raw name.
+        const DISPLAY_NAMES = { 'Dhrumil_VTH': 'Dhrumil (Tech House)' };
+        const STEP_NAMES = { 'Day 1': 'Intro', 'Day 3': 'Follow-up 1', 'Day 5': 'Follow-up 2', 'Day 7': 'Follow-up 3' };
         const LS_WS_KEY = 'vmh-workspaces-v4';
         const LS_COL_KEY = 'vmh-collapsed-v4';
         const WS_COLORS = ['#ff4d31', '#7c3aed', '#0ea5e9', '#16a34a', '#d97706', '#ec4899', '#14b8a6', '#f97316'];
@@ -2467,10 +2516,9 @@
         let currentView = 'campaign';
         let ALL_ROWS = [];
         let GLOBAL_CACHE = {};
+        let HEALTH = []; // mail-tester results, oldest first
         let sortKey = 'sent_at', sortDir = -1;
-        let barChart = null, donutChart = null, heatChart = null;
-        let barChartU = null, donutChartU = null;
-        let barChartG = null, donutChartG = null;
+        let donutChart = null;
         let breakdownStepFilter = null; // track which step row is active in breakdown
 
         const C = { grid: 'rgba(15,23,41,0.06)', text: '#8993a8', tbg: 'rgba(255,255,255,0.98)', tbd: 'rgba(15,23,41,0.1)', ttext: '#0f1729', primary: '#ff4d31', success: '#16a34a', warning: '#d97706', danger: '#dc2626', info: '#0ea5e9', violet: '#7c3aed' };
@@ -2495,6 +2543,7 @@
         function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; } return Math.abs(h); }
         function colorForWs(name) { return WS_COLORS[hashStr(name) % WS_COLORS.length]; }
 
+        function displayName(name) { return DISPLAY_NAMES[name] || name; }
         function getWs(id) { return WORKSPACES.find(w => w.id === id); }
         function getCamp(wsId, cId) { const w = getWs(wsId); return w ? w.campaigns.find(c => c.id === cId) : null; }
         function activeCamp() { return getCamp(activeWsId, activeCampaignId); }
@@ -2516,7 +2565,10 @@
                 hd.innerHTML = `
             <div class="workspace-header-left" style="flex:1;min-width:0;cursor:pointer;" id="ws-clickarea-${esc(ws.id)}">
                 <div class="workspace-avatar" style="background:${esc(ws.color)}">${esc(ws.name.slice(0, 1).toUpperCase())}</div>
-<span class="workspace-name-text" style="font-weight:600;font-size:12.5px;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ws.name)}</span>
+                <div style="min-width:0;">
+                    <div class="workspace-name-text">${esc(displayName(ws.name))}</div>
+                    ${ws.from_email ? `<div class="lead-email" style="font-family:inherit;font-size:10px;" title="${esc(ws.from_email)}">${esc(ws.from_email)}</div>` : ''}
+                </div>
             </div>
             <button class="ws-collapse-btn" id="ws-colbtn-${esc(ws.id)}" title="${isCollapsed ? 'Expand' : 'Collapse'} campaigns" onclick="event.stopPropagation();toggleWs('${esc(ws.id)}',this.closest('.workspace-section'))">
                 <svg class="workspace-chevron ${isCollapsed ? '' : 'open'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
@@ -2604,11 +2656,11 @@
             setActiveView('user-master');
             buildTree();
             const ws = getWs(wsId);
-            document.getElementById('wf-name').textContent = ws ? ws.name + ' — Overview' : 'User Overview';
+            document.getElementById('wf-name').textContent = ws ? displayName(ws.name) + ' — Overview' : 'User Overview';
             document.getElementById('wf-meta').textContent = ws ? (ws.role ? ws.role + ' · ' : '') + ws.campaigns.length + ' campaigns' : '';
             const col = ws ? ws.color : '#ff4d31';
-            document.getElementById('topbar-chips').innerHTML = `<div class="user-chip master-active"><div class="user-chip-avatar" style="background:${esc(col)}">${esc((ws?.name || 'U').slice(0, 1).toUpperCase())}</div>${esc(ws?.name || '')}</div>`;
-            document.getElementById('user-master-badge').textContent = (ws?.name || 'User') + ' — Master Dashboard';
+            document.getElementById('topbar-chips').innerHTML = `<div class="user-chip master-active"><div class="user-chip-avatar" style="background:${esc(col)}">${esc((ws?.name || 'U').slice(0, 1).toUpperCase())}</div>${esc(displayName(ws?.name || ''))}</div>`;
+            document.getElementById('user-master-badge').textContent = displayName(ws?.name || 'User') + ' — Master Dashboard';
             renderUserMaster(wsId);
         }
 
@@ -2628,7 +2680,8 @@
             buildTree(); updateTitle(); updateChips();
             const camp = activeCamp();
             const hasSource = camp && camp.gsheetUrl;
-            if (hasSource) { loadData(); startAutoRefresh(); }
+            // Show this campaign's cached rows (or none) while loading, never the previous campaign's
+            if (hasSource) { ALL_ROWS = (GLOBAL_CACHE[wsId] || {})[campId] || []; renderAll(); loadData(); startAutoRefresh(); }
             else { stopAutoRefresh(); clearAll(); if (camp) setTimeout(() => openConfig(wsId, campId), 350); }
         }
 
@@ -2636,7 +2689,7 @@
             const camp = activeCamp(), ws = getWs(activeWsId);
             if (camp) {
                 document.getElementById('wf-name').textContent = camp.name;
-                document.getElementById('wf-meta').textContent = (ws ? ws.name + ' · ' : '') + (camp.gsheetUrl ? shorten(camp.gsheetUrl) : 'Not configured');
+                document.getElementById('wf-meta').textContent = (ws ? displayName(ws.name) + ' · ' : '') + (camp.gsheetUrl ? shorten(camp.gsheetUrl) : 'Not configured');
             } else {
                 document.getElementById('wf-name').textContent = 'Dashboard';
                 document.getElementById('wf-meta').textContent = 'Select a campaign';
@@ -2646,7 +2699,7 @@
             const ct = document.getElementById('topbar-chips');
             const ws = getWs(activeWsId), camp = activeCamp();
             if (!ws) { ct.innerHTML = ''; return; }
-            ct.innerHTML = `<div class="user-chip" onclick="showUserMaster('${esc(ws.id)}')"><div class="user-chip-avatar" style="background:${esc(ws.color)}">${esc(ws.name.slice(0, 1).toUpperCase())}</div>${esc(ws.name)}</div>${camp ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#8993a8" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg><div class="campaign-chip">${esc(camp.name)}</div>` : ''}`;
+            ct.innerHTML = `<div class="user-chip" onclick="showUserMaster('${esc(ws.id)}')"><div class="user-chip-avatar" style="background:${esc(ws.color)}">${esc(ws.name.slice(0, 1).toUpperCase())}</div>${esc(displayName(ws.name))}</div>${camp ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#8993a8" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg><div class="campaign-chip">${esc(camp.name)}</div>` : ''}`;
         }
 
         /* ============ CONFIG MODAL ============ */
@@ -2658,7 +2711,7 @@
             tabs.innerHTML = list.map((x, i) => `<button class="svc-tab-modal ${i === 0 ? 'active' : ''}" data-i="${i}">${esc(x.camp.name)}</button>`).join('');
             panels.innerHTML = list.map((x, i) => {
                 return `<div class="svc-panel ${i === 0 ? 'active' : ''}" data-i="${i}" data-ws="${esc(x.ws.id)}" data-camp="${esc(x.camp.id)}">
-  <div style="font-size:11px;color:var(--muted);margin-bottom:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">User: ${esc(x.ws.name)}</div>
+  <div style="font-size:11px;color:var(--muted);margin-bottom:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">User: ${esc(displayName(x.ws.name))}</div>
 
   <div class="field">
     <label>Data Sheet CSV URL <span style="color:var(--muted);font-weight:400;">A tab in the same spreadsheet as "config", published to web as CSV.</span></label>
@@ -2668,7 +2721,7 @@
   <div class="field">
     <label>Column mapping <span style="color:var(--muted);font-weight:400;">(leave blank to match the column named after each field)</span></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;">
-      ${['contact_name', 'email', 'company', 'phone', 'drip_step', 'sequence_day', 'status', 'workspace', 'workflow', 'sent_at', 'subject', 'body'].map(col =>
+      ${['contact_name', 'email', 'company', 'phone', 'drip_step', 'sequence_day', 'status', 'workspace', 'workflow', 'sent_at', 'subject', 'body', 'variant'].map(col =>
                     `<div style="display:flex;align-items:center;gap:5px;">
           <span style="font-size:11px;color:var(--muted);font-family:var(--mono);min-width:95px;">${col}</span>
           <input data-k="colmap_${col}" value="${esc((x.camp['colmap_' + col]) || '')}" placeholder="Leave blank to match column named '${col}'" style="flex:1;font-size:11.5px;padding:4px 7px;"/>
@@ -2714,7 +2767,13 @@
         }
 
         /* ============ DATA LOADING (Google Sheets only) ============ */
-        const FIELD_KEYS = ['contact_name', 'email', 'company', 'phone', 'drip_step', 'sequence_day', 'status', 'employee', 'workflow_id', 'sent_at', 'subject', 'body'];
+        const FIELD_KEYS = ['contact_name', 'email', 'company', 'phone', 'drip_step', 'sequence_day', 'status', 'employee', 'workflow_id', 'sent_at', 'subject', 'body', 'variant'];
+
+        // A/B variant label from the sheet: "a", "Variant A", "version b" -> "A" / "B".
+        // Blank stays blank: that campaign is not A/B tested.
+        function normVariant(v) {
+            return String(v || '').trim().toUpperCase().replace(/^(VARIANT|VERSION)[\s_-]*/, '');
+        }
 
         function parseCsv(text) {
             // Auto-detects delimiter: tab or comma
@@ -2746,10 +2805,18 @@
             return { headers: rows[0], rows: rows.slice(1) };
         }
         async function fetchCsv(url) {
+            // The sheet itself is private, so read its /export links through the published copy
+            url = url.replace(`/d/${SPREADSHEET_ID}/export?format=csv`, `/d/e/${PUBLISHED_ID}/pub?output=csv`);
             const fetchUrl = url + (url.includes('?') ? '&' : '?') + '_cb=' + Date.now();
-            const res = await fetch(fetchUrl);
-            if (!res.ok) throw new Error(`HTTP ${res.status} — check that the sheet is published as CSV (File → Share → Publish to web → CSV)`);
+            const res = await fetch(fetchUrl).catch(e => {
+                // A private sheet redirects to Google's login page, which CORS blocks: the browser
+                // reports a bare network error, not HTML.
+                throw (navigator.onLine && url.includes('docs.google.com')) ? new Error(NOT_PUBLIC_MSG) : e;
+            });
             const text = await res.text();
+            const isHtml = /^\s*</.test(text);
+            if (res.status === 401 || res.status === 403 || (res.ok && isHtml)) throw new Error(NOT_PUBLIC_MSG);
+            if (!res.ok) throw new Error(`HTTP ${res.status} — check that the sheet is published as CSV (File → Share → Publish to web → CSV)`);
             return parseCsv(text);
         }
 
@@ -2764,6 +2831,26 @@
             const ci = headers.findIndex(h => h.trim().toLowerCase() === key.toLowerCase());
             return ci !== -1 ? r[ci] || '' : '';
         }
+
+        // Sheet dates are yyyy-mm-dd or day-first dd-mm-yyyy. Slash/dot separators read the
+        // same way (never as mm/dd). Both are LOCAL dates: new Date('yyyy-mm-dd') would be UTC.
+        // Anything else goes to Date; junk becomes null.
+        function parseDmy(raw) {
+            const s = String(raw == null ? '' : raw).trim();
+            if (!s) return null;
+            const ymd = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+            const m = ymd ? [s, ymd[3], ymd[2], ymd[1]] : s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+            if (m) {
+                const d = +m[1], mo = +m[2], y = +m[3];
+                const dt = new Date(y, mo - 1, d);
+                // 32-01-2026 / 16-16-2026 roll over silently, so verify the parts survived
+                return (dt.getDate() === d && dt.getMonth() === mo - 1) ? dt.toISOString() : null;
+            }
+            const dt = new Date(s);
+            return isNaN(dt.getTime()) ? null : dt.toISOString();
+        }
+
+        console.assert(['2026-03-05', '05-03-2026'].every(s => dateKey(parseDmy(s)) === '2026-03-05') && parseDmy('2026-02-31') === null, 'parseDmy broken');
 
         async function fetchCampaignData(camp) {
             console.log('Loading URL:', camp.gsheetUrl);
@@ -2785,11 +2872,12 @@
                     phone: cv('phone') || '',
                     drip_step: cv('drip_step') || '',
                     sequence_day: cv('sequence_day') || null,
-                    status: (cv('status') || 'replied').toLowerCase(),
+                    status: cv('status').trim().toLowerCase() || 'sent',
                     employee: cv('employee') || cv('workspace') || cv('Workspace') || '',
                     workflow_id: cv('workflow_id') || cv('workflow') || cv('Workflow') || '',
-                    sent_at: (function (raw) { if (!raw) return null; if (raw.includes('-')) { const p = raw.split('-'); return p.length === 3 ? new Date(p[2], p[1] - 1, p[0]).toISOString() : null; } return raw; })(cv('sent_at') || cv('created_at')), subject: cv('subject') || '',
-                    body: cv('body') || ''
+                    sent_at: parseDmy(cv('sent_at') || cv('created_at')), subject: cv('subject') || '',
+                    body: cv('body') || '',
+                    variant: normVariant(cv('variant') || cv('version'))
                 };
             });
             // Auto-filter by employee = workspace name AND workflow_id = campaign name
@@ -2799,7 +2887,7 @@
         }
 
         async function fetchConfig() {
-            const url = "https://docs.google.com/spreadsheets/d/1QWEFBWOAB8YopbW7H1K5_NwNM6QLMCpwOGBpSB2B97w/export?format=csv&gid=0";
+            const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${CONFIG_GID}`;
             const parsed = await fetchCsv(url);
             const headers = parsed.headers;
             const rows = parsed.rows;
@@ -2815,6 +2903,7 @@
         async function loadConfig() {
             try {
                 const rows = await fetchConfig();
+                const num = v => (v && !isNaN(v)) ? +v : null; // blank -> null (no limit)
                 const seen = new Set();
                 const wsMap = {};
                 rows.forEach(r => {
@@ -2827,10 +2916,13 @@
                     seen.add(key);
                     const wsId = 'ws-' + slugify(wsName);
                     const cpId = 'c-' + slugify(wsName) + '-' + slugify(cpName);
+                    const sender = { from_email: r.from_email || '', fresh_per_day: num(r.fresh_per_day), daily_limit: num(r.daily_limit), active: r.active || '' };
                     if (!wsMap[wsId]) {
-                        wsMap[wsId] = { id: wsId, name: wsName, role: '', color: colorForWs(wsName), campaigns: [] };
+                        // ponytail: config has one row per sender, so the workspace takes its first row's
+                        // limits. Combine them here if a workspace ever gets several senders.
+                        wsMap[wsId] = { id: wsId, name: wsName, role: '', color: colorForWs(wsName), ...sender, campaigns: [] };
                     }
-                    const camp = { id: cpId, name: cpName, _wsId: wsId };
+                    const camp = { id: cpId, name: cpName, _wsId: wsId, ...sender };
                     if (r.sheet_url) camp.gsheetUrl = r.sheet_url;
                     wsMap[wsId].campaigns.push(camp);
                 });
@@ -2838,30 +2930,35 @@
                 // Backfill _wsId in case loaded earlier
                 WORKSPACES.forEach(ws => ws.campaigns.forEach(c => c._wsId = ws.id));
                 buildTree();
-                if (currentView === 'global-master') renderGlobalMaster();
-                else if (currentView === 'campaigns-list') renderCampaignsList();
-                else if (currentView === 'user-master') renderUserMaster(activeWsId);
+                renderOverview();
                 loadGlobalData();
             } catch (e) {
                 console.error('Failed to load config:', e);
-                toast('Failed to load config: ' + e.message, 'danger');
+                showError(e.message);
             }
+        }
+        function renderOverview() {
+            if (currentView === 'global-master') renderGlobalMaster();
+            else if (currentView === 'campaigns-list') renderCampaignsList();
+            else if (currentView === 'user-master') renderUserMaster(activeWsId);
         }
 
         async function loadData() {
             const camp = activeCamp();
             if (!camp || !camp.gsheetUrl) { ALL_ROWS = []; renderAll(); dot(false); return; }
             try {
-                ALL_ROWS = await fetchCampaignData(camp);
-                if (!GLOBAL_CACHE[activeWsId]) GLOBAL_CACHE[activeWsId] = {};
-                GLOBAL_CACHE[activeWsId][camp.id] = ALL_ROWS;
+                const rows = await fetchCampaignData(camp);
+                (GLOBAL_CACHE[camp._wsId] ||= {})[camp.id] = rows;
+                if (activeCamp() !== camp) return; // user switched campaign while loading
+                ALL_ROWS = rows;
                 renderAll();
                 dot(true);
                 hideError();
                 document.getElementById('last-refreshed').textContent = 'Updated ' + new Date().toLocaleTimeString();
             } catch (e) {
                 console.error(e);
-                showError('Load failed: ' + e.message);
+                if (activeCamp() !== camp) return;
+                showError(e.message);
                 dot(false);
             }
         }
@@ -2905,7 +3002,8 @@
             el.textContent = `↺ in ${_arSecsLeft}s`;
         }
         function handleRefresh() {
-            if (currentView === 'campaign') {
+            if (!WORKSPACES.length) loadConfig(); // config failed earlier, e.g. sheet was not public yet
+            else if (currentView === 'campaign') {
                 loadData();
                 _arSecsLeft = parseInt(activeCamp()?.refreshInterval || '60', 10) || 60;
             }
@@ -2914,17 +3012,31 @@
         }
 
         /* ============ GLOBAL MASTER DATA ============ */
+        // Loads the campaigns into GLOBAL_CACHE; failures go to the banner. True if all loaded.
+        async function loadCampaigns(camps) {
+            let error = '';
+            const health = loadHealth().catch(e => { console.warn('Failed health', e.message); error = `${e.message} (Mail health)`; });
+            await Promise.all(camps.filter(c => c.gsheetUrl).map(async camp => {
+                try { (GLOBAL_CACHE[camp._wsId] ||= {})[camp.id] = await fetchCampaignData(camp); }
+                catch (e) { console.warn('Failed', camp.name, e.message); error = `${e.message} (${camp.name})`; }
+            }));
+            await health;
+            if (error) showError(error); else hideError();
+            return !error;
+        }
         async function loadGlobalData() {
-            for (const ws of WORKSPACES) {
-                if (!GLOBAL_CACHE[ws.id]) GLOBAL_CACHE[ws.id] = {};
-                for (const camp of ws.campaigns) {
-                    if (!camp.gsheetUrl) continue;
-                    try { GLOBAL_CACHE[ws.id][camp.id] = await fetchCampaignData(camp); }
-                    catch (e) { console.warn('Failed', camp.name, e.message); }
-                }
-            }
-            renderGlobalMaster();
-            toast('Global data refreshed', 'success');
+            const ok = await loadCampaigns(WORKSPACES.flatMap(ws => ws.campaigns));
+            renderOverview();
+            if (ok) toast('Global data refreshed', 'success');
+        }
+        async function loadHealth() {
+            const { headers, rows } = await fetchCsv(`https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${HEALTH_GID}`);
+            HEALTH = rows.map(r => {
+                const v = k => colVal(r, headers, k).trim();
+                const score = parseFloat(v('score')), date = parseDmy(v('date'));
+                const ok = v('result').toLowerCase() !== 'error' && !isNaN(score);
+                return { date, email: v('from_email').toLowerCase(), ok, score: ok ? score : null, spf: v('spf'), dkim: v('dkim'), dmarc: v('dmarc'), blacklists: v('blacklists'), message: v('message') };
+            }).filter(h => h.email && h.date).sort((a, b) => new Date(a.date) - new Date(b.date)); // stable: same day keeps sheet order
         }
         function allGlobalRows() {
             const rows = [];
@@ -2938,39 +3050,35 @@
         }
         async function loadUserMasterData(wsId) {
             const ws = getWs(wsId); if (!ws) return;
-            if (!GLOBAL_CACHE[wsId]) GLOBAL_CACHE[wsId] = {};
-            for (const camp of ws.campaigns) {
-                if (!camp.gsheetUrl) continue;
-                try { GLOBAL_CACHE[wsId][camp.id] = await fetchCampaignData(camp); }
-                catch (e) { console.warn(e); }
-            }
-            renderUserMaster(wsId);
-            toast('User data refreshed', 'success');
+            const ok = await loadCampaigns(ws.campaigns);
+            renderOverview();
+            if (ok) toast('User data refreshed', 'success');
         }
 
         /* ============ RENDER: GLOBAL MASTER ============ */
         function renderGlobalMaster() {
             const rows = allGlobalRows();
-            renderMasterStats('global-stats', rows, '🌐');
-            renderMasterChart('barChartG', 'donutChartG', rows, 'vol-tabs-g', barChartG, donutChartG, (bc, dc) => { barChartG = bc; donutChartG = dc; });
+            renderMasterStats('global-stats', rows);
+            renderMasterChart('barChartG', 'donutChartG', rows, 'vol-tabs-g');
+            renderHealth('global-health', [...new Set(HEALTH.map(h => h.email))]);
             const container = document.getElementById('global-user-rows');
             if (!WORKSPACES.length) { container.innerHTML = '<div style="color:var(--muted);font-size:13px;padding:20px;">No users yet.</div>'; return; }
             container.innerHTML = WORKSPACES.map(ws => {
                 const r = wsRows(ws.id);
                 const sent = r.filter(x => x.status === 'sent').length;
-                const failed = r.filter(x => x.status === 'failed').length;
+                const invalid = r.filter(x => x.status === 'invalid_email').length;
                 const total = r.length;
                 const rate = total ? Math.round((sent / total) * 100) : 0;
                 return `<div class="user-master-row" onclick="showUserMaster('${esc(ws.id)}')">
             <div class="user-master-avatar" style="background:${esc(ws.color)}">${esc(ws.name.slice(0, 1).toUpperCase())}</div>
             <div class="user-master-info">
-                <div class="user-master-name">${esc(ws.name)}</div>
-                <div class="user-master-sub">${esc(ws.role || '')} · ${ws.campaigns.length} campaign${ws.campaigns.length !== 1 ? 's' : ''}</div>
+                <div class="user-master-name">${esc(displayName(ws.name))}</div>
+                <div class="user-master-sub">${ws.from_email ? esc(ws.from_email) + ' · ' : ''}${ws.campaigns.length} campaign${ws.campaigns.length !== 1 ? 's' : ''}</div>
             </div>
             <div class="user-master-stats">
                 <div class="user-stat"><div class="user-stat-val" style="color:var(--primary)">${sent}</div><div class="user-stat-lbl">Sent</div></div>
                 <div class="user-stat"><div class="user-stat-val" style="color:var(--success)">${rate}%</div><div class="user-stat-lbl">Rate</div></div>
-                <div class="user-stat"><div class="user-stat-val" style="color:var(--danger)">${failed}</div><div class="user-stat-lbl">Failed</div></div>
+                <div class="user-stat"><div class="user-stat-val" style="color:var(--danger)">${invalid}</div><div class="user-stat-lbl">Invalid</div></div>
                 <div class="user-stat"><div class="user-stat-val" style="color:var(--muted)">${total}</div><div class="user-stat-lbl">Total</div></div>
             </div>
         </div>`;
@@ -2984,20 +3092,21 @@
         function renderUserMaster(wsId) {
             const ws = getWs(wsId); if (!ws) return;
             const rows = wsRows(wsId);
-            renderMasterStats('user-master-stats', rows, ws.color);
-            renderMasterChart('barChartU', 'donutChartU', rows, 'vol-tabs-u', barChartU, donutChartU, (bc, dc) => { barChartU = bc; donutChartU = dc; });
+            renderMasterStats('user-master-stats', rows, ws);
+            renderMasterChart('barChartU', 'donutChartU', rows, 'vol-tabs-u');
+            renderHealth('user-health', ws.from_email ? [ws.from_email.toLowerCase()] : []);
             const bd = document.getElementById('user-camp-breakdown');
             const campData = GLOBAL_CACHE[wsId] || {};
             bd.innerHTML = ws.campaigns.map(camp => {
                 const r = campData[camp.id] || [];
                 const sent = r.filter(x => x.status === 'sent').length;
-                const failed = r.filter(x => x.status === 'failed').length;
+                const invalid = r.filter(x => x.status === 'invalid_email').length;
                 const total = r.length;
                 return `<div class="camp-mini-card" onclick="selectCampaign('${esc(wsId)}','${esc(camp.id)}')">
             <div class="camp-mini-name">${esc(camp.name)}</div>
             <div class="camp-mini-stats">
                 <div class="camp-mini-stat"><div class="camp-mini-val" style="color:var(--primary)">${sent}</div><div class="camp-mini-lbl">Sent</div></div>
-                <div class="camp-mini-stat"><div class="camp-mini-val" style="color:var(--danger)">${failed}</div><div class="camp-mini-lbl">Failed</div></div>
+                <div class="camp-mini-stat"><div class="camp-mini-val" style="color:var(--danger)">${invalid}</div><div class="camp-mini-lbl">Invalid</div></div>
                 <div class="camp-mini-stat"><div class="camp-mini-val" style="color:var(--muted)">${total}</div><div class="camp-mini-lbl">Total</div></div>
                 ${!camp.gsheetUrl ? `<div class="camp-mini-stat"><span class="badge replied">Not set up</span></div>` : ''}
             </div>
@@ -3008,8 +3117,52 @@
             }
         }
 
+        /* ============ RENDER: MAIL HEALTH (shared) ============ */
+        function scoreColor(s) { return s >= 9 ? C.success : s >= 7 ? C.warning : C.danger; }
+        function authChip(name, v) {
+            const pass = v.toLowerCase() === 'pass';
+            return `<span class="badge ${!v ? 'none' : pass ? 'sent' : 'fail'}" style="text-transform:none" title="${esc(name)}: ${esc(v || 'not checked')}">${name} ${!v ? '—' : pass ? 'pass' : 'fail'}</span>`;
+        }
+        function renderHealth(containerId, emails) {
+            const ct = document.getElementById(containerId);
+            ct.querySelectorAll('canvas').forEach(c => Chart.getChart(c)?.destroy());
+            const senders = emails.map(email => ({ email, tests: HEALTH.filter(h => h.email === email) })).filter(s => s.tests.length);
+            if (!senders.length) { ct.innerHTML = `<div style="color:var(--muted);font-size:13px;">No mail health test yet${emails[0] ? ' for ' + esc(emails[0]) : ''}.</div>`; return; }
+            ct.innerHTML = senders.map(({ email, tests }) => {
+                const h = tests[tests.length - 1];
+                return `<div class="stat-card">
+            <div class="stat-head"><span class="stat-label" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(email)}">${esc(email)}</span><span class="stat-sub" style="margin:0 0 0 8px;flex-shrink:0;">${fmtDate(h.date)}</span></div>
+            ${h.ok ? `<div class="stat-value" style="color:${scoreColor(h.score)}">${h.score}<span class="pct">/10</span></div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:9px;">${authChip('SPF', h.spf)}${authChip('DKIM', h.dkim)}${authChip('DMARC', h.dmarc)}</div>
+            <div class="stat-sub">${esc(h.blacklists || 'No blacklist result')}</div>`
+                        : `<div class="stat-value" style="color:var(--danger);font-size:20px;">Test failed</div><div class="stat-sub">${esc(h.message || 'No reason given')}</div>`}
+            <div style="height:90px;margin-top:11px;position:relative;"><canvas role="img" aria-label="Score over the last 30 days"></canvas></div>
+        </div>`;
+            }).join('');
+            const days = Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 29 + i); return d; });
+            ct.querySelectorAll('canvas').forEach((c, i) => {
+                const byDay = {}; senders[i].tests.forEach(h => { if (h.ok) byDay[dateKey(h.date)] = h.score; });
+                const data = days.map(d => byDay[dateKey(d)] ?? null);
+                new Chart(c, { type: 'line', data: { labels: days.map(d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })), datasets: [{ data, borderColor: C.info, borderWidth: 2, spanGaps: true, pointRadius: 2.5, pointBackgroundColor: C.info, clip: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...tOpts(), displayColors: false, callbacks: { label: x => x.parsed.y + '/10' } } }, scales: { x: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 4 }, grid: { display: false } }, y: { min: 0, max: 10, ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 }, stepSize: 5 }, grid: { color: C.grid } } } } });
+            });
+        }
+
         /* ============ RENDER: MASTER STATS (shared) ============ */
-        function renderMasterStats(containerId, rows, accentColor) {
+        function rowsToday(rows) { const k = dateKey(new Date()); return rows.filter(r => r.sent_at && dateKey(r.sent_at) === k); }
+        // Daily cap card. Accounts without daily_limit get '' (the "Sent Today" card has their total).
+        function todayCard(cfg, rows) {
+            if (!cfg || cfg.daily_limit == null) return '';
+            const limit = cfg.daily_limit, today = rowsToday(rows), n = today.length;
+            const fresh = rowsForStep(today, 'Day 1').length;
+            const room = Math.max(0, Math.min(cfg.fresh_per_day ?? Infinity, limit) - n);
+            const pct = limit ? Math.min(100, Math.round((n / limit) * 100)) : 100;
+            return `<div class="stat-card anim"><div class="stat-head"><span class="stat-label">Today</span><span class="stat-icon red-a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span></div>
+            <div class="stat-value">${n}<span class="pct"> / ${limit} sent today</span></div>
+            <div class="step-bar-wrap" style="margin-top:9px;" role="progressbar" aria-label="Daily limit used" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${Math.min(n, limit)}"><div class="step-bar-fill" style="width:${pct}%"></div></div>
+            <div class="stat-sub">${fresh} new · ${n - fresh} follow-up${n - fresh === 1 ? '' : 's'}</div>
+            <div class="stat-sub">Fresh room left: <strong style="color:var(--text)">${room}</strong></div></div>`;
+        }
+        function renderMasterStats(containerId, rows, cfg) {
             const today = new Date(); today.setHours(0, 0, 0, 0);
             const weekAgo = new Date(Date.now() - 7 * 864e5);
             const sentToday = rows.filter(r => r.status === 'sent' && r.sent_at && new Date(r.sent_at) >= today).length;
@@ -3022,7 +3175,7 @@
             const rate = deliveryAttempts ? Math.round((sent / deliveryAttempts) * 100) : 0;
             const totalToday = rows.filter(r => r.sent_at && new Date(r.sent_at) >= today && ['sent', 'replied', 'invalid_email'].includes(r.status)).length;
             document.getElementById(containerId).innerHTML = `
-        ${mkStat('Sent Today', totalToday, 'red-a', '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>', 'today')}
+        ${todayCard(cfg, rows) || mkStat('Sent Today', totalToday, 'red-a', '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>', 'today')}
         ${mkStat('This Week', sentWeek, 'info', '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>', 'week')}
         ${mkStat('Delivery Rate', rate, 'green', '<polyline points="20 6 9 17 4 12"/>', 'rate', true)}
         ${mkStat('Replied', replied, 'amber', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>', 'leads')}
@@ -3034,31 +3187,20 @@
             return `<div class="stat-card anim"><div class="stat-head"><span class="stat-label">${label}</span><span class="stat-icon ${icon}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${svg}</svg></span></div><div class="stat-value">${val}${isPct ? '<span class="pct">%</span>' : ''}</div></div>`;
         }
 
-        function renderMasterChart(barId, donutId, rows, tabsId, existingBar, existingDonut, setter) {
+        function renderMasterChart(barId, donutId, rows, tabsId) {
             const tabEl = document.getElementById(tabsId);
-            const days = tabEl ? +(tabEl.querySelector('.active')?.dataset.d || 14) : 14;
-            const bCtx = document.getElementById(barId)?.getContext('2d');
-            if (bCtx) {
-                const data = dailyCountsFromRows(rows, days);
-                const grad = bCtx.createLinearGradient(0, 0, 0, 200);
-                grad.addColorStop(0, 'rgba(255,77,49,0.9)'); grad.addColorStop(1, 'rgba(255,77,49,0.3)');
-                const existingBarInstance = Chart.getChart(barId);
-                if (existingBarInstance) existingBarInstance.destroy();
-                if (existingBar) existingBar.destroy();
-            }
+            drawBar(barId, dailyCountsFromRows(rows, currentRange(tabsId)));
             const dCtx = document.getElementById(donutId)?.getContext('2d');
             if (dCtx) {
                 const sent = rows.filter(r => r.status === 'sent').length;
                 const replied = rows.filter(r => r.status === 'replied').length;
                 const invalidEmail = rows.filter(r => r.status === 'invalid_email').length;
-                const existingDonutInstance = Chart.getChart(donutId);
-                if (existingDonutInstance) existingDonutInstance.destroy();
-                if (existingDonut) existingDonut.destroy(); const newDo = new Chart(dCtx, { type: 'doughnut', data: { labels: ['Sent', 'Replied', 'Invalid Email'], datasets: [{ data: [sent, replied, invalidEmail], backgroundColor: [C.success, C.warning, C.violet], borderColor: '#fff', borderWidth: 3, hoverOffset: 5 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'bottom', labels: { color: '#475067', font: { family: "'DM Sans'", size: 11 }, padding: 12, boxWidth: 9, usePointStyle: true, pointStyle: 'circle' } }, tooltip: tOpts() } } });
-                setter(existingBar, newDo);
+                Chart.getChart(donutId)?.destroy();
+                new Chart(dCtx, { type: 'doughnut', data: { labels: ['Sent', 'Replied', 'Invalid Email'], datasets: [{ data: [sent, replied, invalidEmail], backgroundColor: [C.success, C.warning, C.violet], borderColor: '#fff', borderWidth: 3, hoverOffset: 5 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'bottom', labels: { color: '#475067', font: { family: "'DM Sans'", size: 11 }, padding: 12, boxWidth: 9, usePointStyle: true, pointStyle: 'circle' } }, tooltip: tOpts() } } });
             }
             if (tabEl) tabEl.querySelectorAll('.chart-tab').forEach(t => t.onclick = () => {
                 tabEl.querySelectorAll('.chart-tab').forEach(x => x.classList.toggle('active', x === t));
-                renderMasterChart(barId, donutId, rows, tabsId, existingBar, existingDonut, setter);
+                renderMasterChart(barId, donutId, rows, tabsId);
             });
         }
 
@@ -3069,25 +3211,29 @@
             WORKSPACES.forEach(ws => ws.campaigns.forEach(c => all.push({ ws, camp: c })));
             grid.innerHTML = all.map(({ ws, camp }) => {
                 const r = (GLOBAL_CACHE[ws.id] || {})[camp.id] || [];
-                const sent = r.filter(x => x.status === 'sent').length, failed = r.filter(x => x.status === 'failed').length, total = r.length;
+                const sent = r.filter(x => x.status === 'sent').length, invalid = r.filter(x => x.status === 'invalid_email').length, total = r.length;
                 return `<div class="campaign-card" onclick="selectCampaign('${esc(ws.id)}','${esc(camp.id)}')">
             <div class="campaign-card-head">
-                <div><div class="campaign-card-name">${esc(camp.name)}</div><div class="campaign-card-owner" style="display:flex;align-items:center;gap:5px;margin-top:3px;"><div style="width:13px;height:13px;border-radius:50%;background:${esc(ws.color)};flex-shrink:0;"></div>${esc(ws.name)}</div></div>
-                ${camp.gsheetUrl ? `<span class="badge sent">Live</span>` : `<span class="badge replied">Setup needed</span>`}
+                <div><div class="campaign-card-name">${esc(camp.name)}</div><div class="campaign-card-owner" style="display:flex;align-items:center;gap:5px;margin-top:3px;"><div style="width:13px;height:13px;border-radius:50%;background:${esc(ws.color)};flex-shrink:0;"></div>${esc(displayName(ws.name))}</div></div>
+                <div style="display:flex;gap:5px;flex-shrink:0;">
+                    ${variantsOf(r).length >= 2 ? `<span class="badge ab" title="Variants: ${esc(variantsOf(r).join(', '))}">A/B</span>` : ''}
+                    ${camp.gsheetUrl ? `<span class="badge sent">Live</span>` : `<span class="badge replied">Setup needed</span>`}
+                </div>
             </div>
             <div class="campaign-card-stats">
                 <div class="campaign-card-stat"><div class="campaign-card-stat-val" style="color:var(--primary)">${sent || '—'}</div><div class="campaign-card-stat-lbl">Sent</div></div>
                 <div class="campaign-card-stat"><div class="campaign-card-stat-val" style="color:var(--success)">${total ? Math.round((sent / total) * 100) : 0}%</div><div class="campaign-card-stat-lbl">Rate</div></div>
-                <div class="campaign-card-stat"><div class="campaign-card-stat-val" style="color:var(--danger)">${failed || '—'}</div><div class="campaign-card-stat-lbl">Failed</div></div>
+                <div class="campaign-card-stat"><div class="campaign-card-stat-val" style="color:var(--danger)">${invalid || '—'}</div><div class="campaign-card-stat-lbl">Invalid</div></div>
             </div>
         </div>`;
             }).join('');
         }
 
         /* ============ RENDER: CAMPAIGN DASHBOARD ============ */
-        function renderAll() { renderStats(); renderChart(currentRange('vol-tabs')); renderDonut(); renderHeatmap(); renderFunnel(); renderPipeline(); renderCampBreakdown(); renderTable(); }
+        function renderAll() { renderStats(); renderChart(currentRange('vol-tabs')); renderDonut(); renderWeekdays(); renderFunnel(); renderPipeline(); renderCampBreakdown(); renderABTest(); renderStepFilter(); renderTable(); }
 
         function renderStats() {
+            document.getElementById('today-card').innerHTML = todayCard(activeCamp(), ALL_ROWS);
             const today = new Date(); today.setHours(0, 0, 0, 0);
             const sentToday = ALL_ROWS.filter(r => r.status === 'sent' && r.sent_at && new Date(r.sent_at) >= today).length;
             const weekAgo = new Date(Date.now() - 7 * 864e5);
@@ -3123,10 +3269,10 @@
             let i = 0;
             // Walk backwards collecting only Mon–Fri until we have `days` workdays
             while (collected < days) {
-                const d = new Date(now.getTime() - i * 864e5);
+                const d = new Date(now); d.setDate(d.getDate() - i); // not -24h: rows sit at local midnight, DST would shift them
                 const dow = d.getDay(); // 0=Sun, 6=Sat
                 if (dow !== 0 && dow !== 6) {
-                    const next = new Date(d.getTime() + 864e5);
+                    const next = new Date(d); next.setDate(next.getDate() + 1);
                     out.unshift({
                         d: d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
                         v: rows.filter(r => r.status === 'sent' && r.sent_at && new Date(r.sent_at) >= d && new Date(r.sent_at) < next).length
@@ -3139,13 +3285,13 @@
         }
         function tOpts() { return { backgroundColor: C.tbg, borderColor: C.tbd, borderWidth: 1, titleColor: C.ttext, bodyColor: C.ttext, padding: 9, cornerRadius: 7 }; }
 
-        function renderChart(days) {
-            const ctx = document.getElementById('barChart')?.getContext('2d'); if (!ctx) return;
-            const data = dailyCounts(days);
+        function drawBar(id, data) {
+            const ctx = document.getElementById(id)?.getContext('2d'); if (!ctx) return;
             const grad = ctx.createLinearGradient(0, 0, 0, 200); grad.addColorStop(0, 'rgba(255,77,49,0.95)'); grad.addColorStop(1, 'rgba(255,77,49,0.35)');
-            if (barChart) barChart.destroy();
-            barChart = new Chart(ctx, { type: 'bar', data: { labels: data.map(d => d.d), datasets: [{ data: data.map(d => d.v), backgroundColor: grad, borderRadius: 5, borderSkipped: false, maxBarThickness: 24 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tOpts() }, scales: { x: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 } }, grid: { display: false } }, y: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 } }, grid: { color: C.grid }, beginAtZero: true } } } });
+            Chart.getChart(id)?.destroy();
+            new Chart(ctx, { type: 'bar', data: { labels: data.map(d => d.d), datasets: [{ data: data.map(d => d.v), backgroundColor: grad, borderRadius: 5, borderSkipped: false, maxBarThickness: 24 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tOpts() }, scales: { x: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 } }, grid: { display: false } }, y: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 }, precision: 0 }, grid: { color: C.grid }, beginAtZero: true } } } });
         }
+        function renderChart(days) { drawBar('barChart', dailyCounts(days)); }
         document.querySelectorAll('#vol-tabs .chart-tab').forEach(t => t.onclick = () => {
             document.querySelectorAll('#vol-tabs .chart-tab').forEach(x => x.classList.toggle('active', x === t));
             renderChart(+t.dataset.d);
@@ -3159,39 +3305,30 @@
             if (donutChart) donutChart.destroy();
             donutChart = new Chart(ctx, { type: 'doughnut', data: { labels: ['Sent', 'Replied', 'Invalid Email'], datasets: [{ data: [sent, replied, invalidEmail], backgroundColor: [C.success, C.warning, C.violet], borderColor: '#fff', borderWidth: 3, hoverOffset: 5 }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { position: 'bottom', labels: { color: '#475067', font: { family: "'DM Sans'", size: 11 }, padding: 12, boxWidth: 9, usePointStyle: true, pointStyle: 'circle' } }, tooltip: tOpts() } } });
         }
-        function renderHeatmap() {
-            const ctx = document.getElementById('heatmapChart')?.getContext('2d'); if (!ctx) return;
-            const buckets = Array(24).fill(0); const weekAgo = new Date(Date.now() - 7 * 864e5);
-            ALL_ROWS.forEach(r => { if (r.status === 'sent' && r.sent_at) { const d = new Date(r.sent_at); if (d >= weekAgo) buckets[d.getHours()]++; } });
-            if (heatChart) heatChart.destroy();
-            const grad = ctx.createLinearGradient(0, 0, 0, 160); grad.addColorStop(0, 'rgba(255,77,49,0.25)'); grad.addColorStop(1, 'rgba(255,77,49,0.02)');
-            heatChart = new Chart(ctx, { type: 'line', data: { labels: buckets.map((_, i) => i + 'h'), datasets: [{ data: buckets, fill: true, backgroundColor: grad, borderColor: C.primary, borderWidth: 2.5, tension: 0.4, pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: C.primary }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: tOpts() }, scales: { x: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } }, y: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 } }, grid: { color: C.grid }, beginAtZero: true } } } });
+        function renderWeekdays() {
+            const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - 27); // 28 days incl. today
+            const counts = Array(7).fill(0);
+            ALL_ROWS.forEach(r => { const d = r.sent_at && new Date(r.sent_at); if (d && d >= from) counts[d.getDay()]++; });
+            drawBar('weekdayChart', ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((d, i) => ({ d, v: counts[i + 1] })));
         }
         function renderFunnel() {
-            const steps = [
-                { label: 'Day 1', cls: '', n: rowsForDayOffset(ALL_ROWS, 0).length },
-                { label: 'Day 3', cls: 's2', n: rowsForDayOffset(ALL_ROWS, 3).length },
-                { label: 'Day 5', cls: 's3', n: rowsForDayOffset(ALL_ROWS, 5).length }
-            ];
+            const steps = stepsOf(ALL_ROWS).map(label => ({ label, cls: stepClass(label), n: rowsForStep(ALL_ROWS, label).length }));
             const max = Math.max(...steps.map(s => s.n), 1);
-            document.getElementById('funnel').innerHTML = steps.map(s => `<div class="funnel-row"><div class="funnel-label">${s.label}</div><div class="funnel-bar"><div class="funnel-fill ${s.cls}" style="width:${Math.round((s.n / max) * 100)}%"></div></div><div class="funnel-pct">${s.n}</div></div>`).join('');
+            document.getElementById('funnel').innerHTML = steps.map(s => `<div class="funnel-row"><div class="funnel-label">${esc(s.label)}</div><div class="funnel-bar"><div class="funnel-fill ${s.cls}" style="width:${Math.round((s.n / max) * 100)}%"></div></div><div class="funnel-pct">${s.n}</div></div>`).join('') || '<div class="pipeline-empty">No data</div>';
         }
         /* ============ CAMPAIGN BREAKDOWN BY STEP ============ */
         function renderCampBreakdown() {
             const bd = document.getElementById('camp-breakdown-body');
+            const steps = stepsOf(ALL_ROWS);
+            if (!steps.includes(breakdownStepFilter)) breakdownStepFilter = null; // e.g. this campaign has no Day 7
             if (!ALL_ROWS.length) {
                 bd.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:13px;">No data loaded yet.</div>';
                 return;
             }
-            const buckets = [
-                { key: 'day1', label: 'Day 1', offset: 0, colorClass: 'day1' },
-                { key: 'day3', label: 'Day 3', offset: 3, colorClass: 'day3' },
-                { key: 'day5', label: 'Day 5', offset: 5, colorClass: 'day5' }
-            ];
-            const stats = buckets.map(b => {
-                const rows = rowsForDayOffset(ALL_ROWS, b.offset);
+            const stats = steps.map(label => {
+                const rows = rowsForStep(ALL_ROWS, label);
                 return {
-                    ...b,
+                    label,
                     sent: rows.filter(r => r.status === 'sent').length,
                     failed: rows.filter(r => r.status === 'invalid_email').length,
                     replied: rows.filter(r => r.status === 'replied').length,
@@ -3216,11 +3353,11 @@
 
             stats.forEach(s => {
                 const pct = Math.round((s.total / maxTotal) * 100);
-                const isActive = (breakdownStepFilter === s.key);
-                html += `<div class="step-breakdown-row${isActive ? ' totals-row' : ''}" onclick="toggleBreakdownFilter('${s.key}')" style="cursor:pointer;" title="Click to filter email log by this day">
+                const isActive = (breakdownStepFilter === s.label);
+                html += `<div class="step-breakdown-row${isActive ? ' totals-row' : ''}" data-step="${esc(s.label)}" onclick="toggleBreakdownFilter(this.dataset.step)" style="cursor:pointer;" title="Click to filter email log by this day">
             <div class="step-lbl">${esc(s.label)}</div>
             <div>
-                <div class="step-bar-wrap"><div class="step-bar-fill ${s.colorClass}" style="width:${pct}%"></div></div>
+                <div class="step-bar-wrap"><div class="step-bar-fill ${stepClass(s.label)}" style="width:${pct}%"></div></div>
                 <div style="font-size:9.5px;color:var(--muted);margin-top:2px;font-family:var(--mono);">${grandTotal ? Math.round((s.total / grandTotal) * 100) : 0}% of total</div>
             </div>
             <div class="step-val sent-col">${s.sent}</div>
@@ -3240,9 +3377,8 @@
     </div>`;
 
             if (breakdownStepFilter) {
-                const lbl = buckets.find(b => b.key === breakdownStepFilter)?.label || breakdownStepFilter;
                 html += `<div style="padding:6px 2px 0;font-size:11.5px;color:var(--primary-strong);font-weight:500;">
-            🔍 Filtering log by: <strong>${esc(lbl)}</strong> — <span style="cursor:pointer;text-decoration:underline;" onclick="clearBreakdownFilter()">Clear filter</span>
+            🔍 Filtering log by: <strong>${esc(breakdownStepFilter)}</strong> — <span style="cursor:pointer;text-decoration:underline;" onclick="clearBreakdownFilter()">Clear filter</span>
         </div>`;
             }
             bd.innerHTML = html;
@@ -3267,6 +3403,84 @@
             renderTable();
         }
 
+        /* ============ A/B TEST ============ */
+        // erf via Abramowitz-Stegun 7.1.26 (error < 1.5e-7), enough for a confidence readout
+        function erf(x) {
+            const s = Math.sign(x); x = Math.abs(x);
+            const t = 1 / (1 + 0.3275911 * x);
+            return s * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x));
+        }
+        // Two-sided confidence that two reply rates really differ (two-proportion z-test)
+        function abConfidence(r1, n1, r2, n2) {
+            const p = (r1 + r2) / (n1 + n2);
+            const se = Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2));
+            return se ? erf(Math.abs(r1 / n1 - r2 / n2) / se / Math.SQRT2) : 0;
+        }
+        console.assert(Math.abs(abConfidence(50, 1000, 80, 1000) - 0.9935) < 0.001, 'abConfidence broken');
+        function abStats(rows) {
+            const delivered = rows.filter(r => r.status === 'sent' || r.status === 'replied').length;
+            const replied = rows.filter(r => r.status === 'replied').length;
+            return { delivered, replied, rate: delivered ? replied / delivered : 0 };
+        }
+        function pct1(x) { return (x * 100).toFixed(1) + '%'; }
+        function variantsOf(rows) { return [...new Set(rows.map(r => r.variant).filter(Boolean))].sort(); }
+
+        function renderABTest() {
+            const variants = variantsOf(ALL_ROWS);
+            const isAB = variants.length >= 2;
+            const sec = document.getElementById('sec-ab'), sel = document.getElementById('filterVariant');
+            const keep = variants.includes(sel.value) ? sel.value : '';
+            sel.innerHTML = '<option value="">All variants</option>' + variants.map(v => `<option value="${esc(v)}">Variant ${esc(v)}</option>`).join('');
+            sel.value = isAB ? keep : '';
+            sec.hidden = sel.hidden = !isAB;
+            if (!isAB) return;
+
+            const days = stepsOf(ALL_ROWS);
+            document.getElementById('ab-body').style.setProperty('--ab-days', days.length);
+            const stats = variants.map((v, i) => {
+                const rows = ALL_ROWS.filter(r => r.variant === v);
+                return { v, color: ['day1', 'day3', 'day5', 'day7'][i % 4], ...abStats(rows), byDay: days.map(d => abStats(rowsForStep(rows, d))) };
+            });
+            // With 3+ variants, the verdict compares the leader with the runner-up
+            const [top, next] = stats.slice().sort((a, b) => b.rate - a.rate);
+            const conf = (top.delivered && next.delivered) ? abConfidence(top.replied, top.delivered, next.replied, next.delivered) : 0;
+            const won = conf >= 0.95;
+            const vs = `${pct1(top.rate)} vs ${pct1(next.rate)} reply rate (Variant ${esc(next.v)}), ${conf > 0.99 ? '>99' : Math.round(conf * 100)}% confidence`;
+            const verdict = !top.replied ? 'No replies yet. Keep sending to compare variants.'
+                : top.rate === next.rate ? `Variants ${esc(top.v)} and ${esc(next.v)} are tied at ${pct1(top.rate)} reply rate.`
+                    : won ? `<strong>Variant ${esc(top.v)} wins</strong>: ${vs}.`
+                        : `<strong>Variant ${esc(top.v)} leads</strong>: ${vs}. Not significant yet (needs 95%), keep sending.`;
+
+            let html = `<div class="ab-verdict">${verdict}</div>
+        <div class="step-breakdown-row ab-row header-row">
+            <div class="step-header-lbl">Variant</div>
+            <div class="step-header-lbl" style="text-align:center;">Delivered</div>
+            <div class="step-header-lbl" style="text-align:center;">Replied</div>
+            ${days.map(l => `<div class="step-header-lbl" style="text-align:center;">${esc(l)}</div>`).join('')}
+            <div class="step-header-lbl">Reply rate</div>
+        </div>`;
+            const maxRate = top.rate || 1;
+            stats.forEach(s => {
+                html += `<div class="step-breakdown-row ab-row${sel.value === s.v ? ' totals-row' : ''}" data-v="${esc(s.v)}" onclick="toggleVariantFilter(this.dataset.v)" style="cursor:pointer;" title="Click to filter email log by this variant">
+            <div class="step-lbl">${esc(s.v)}${won && s === top ? ' 🏆' : ''}</div>
+            <div class="step-val total-col">${s.delivered}</div>
+            <div class="step-val replied-col">${s.replied}</div>
+            ${s.byDay.map(d => `<div class="step-val total-col" title="${d.replied} of ${d.delivered} replied">${d.delivered ? pct1(d.rate) : '—'}</div>`).join('')}
+            <div>
+                <div class="step-bar-wrap"><div class="step-bar-fill ${s.color}" style="width:${Math.round((s.rate / maxRate) * 100)}%"></div></div>
+                <div style="font-size:9.5px;color:var(--muted);margin-top:2px;font-family:var(--mono);">${pct1(s.rate)}</div>
+            </div>
+        </div>`;
+            });
+            document.getElementById('ab-body').innerHTML = html;
+        }
+        function toggleVariantFilter(v) {
+            const sel = document.getElementById('filterVariant');
+            sel.value = sel.value === v ? '' : v;
+            renderABTest(); renderTable();
+            if (sel.value) document.getElementById('sec-log').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
         function drawSpark(id, data, color) {
             const c = document.getElementById(id); if (!c) return;
             const dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight;
@@ -3281,42 +3495,28 @@
 
         /* ============ PIPELINE ============ */
         function renderPipeline() {
-            const map = { day1: 0, day3: 3, day5: 5 };
-            Object.entries(map).forEach(([k, offset]) => {
-                const rows = rowsForDayOffset(ALL_ROWS, offset);
-                document.getElementById('badge-' + k).textContent = rows.length;
-                const ct = document.getElementById('col-' + k);
-                if (!rows.length) { ct.innerHTML = '<div class="pipeline-empty">No leads</div>'; return; }
-                ct.innerHTML = rows.slice(0, 8).map(r => {
+            document.getElementById('pipeline').innerHTML = stepsOf(ALL_ROWS).map(label => {
+                const rows = rowsForStep(ALL_ROWS, label);
+                const cards = rows.slice(0, 8).map(r => {
                     const name = r.contact_name || (r.email || '?').split('@')[0];
                     const init = name.split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2);
-                    return `<div class="lead-card" onclick='openDrawer(${JSON.stringify(r).replace(/'/g, "&apos;")})'>
+                    return `<div class="lead-card" onclick="openDrawer(${esc(JSON.stringify(r))})">
                 <div class="lead-avatar">${esc(init)}</div>
-                <div class="lead-meta"><div class="lead-name">${esc(name)}</div><div class="lead-email">${esc(r.email)}</div><div class="lead-sent-at">${r.sent_at ? new Date(r.sent_at).toLocaleDateString() : '—'}</div></div>
+                <div class="lead-meta"><div class="lead-name">${esc(name)}</div><div class="lead-email">${esc(r.email)}</div><div class="lead-sent-at">${fmtDate(r.sent_at)}</div></div>
             </div>`;
                 }).join('');
-                if (rows.length > 8) ct.innerHTML += `<div class="pipeline-more">+${rows.length - 8} more</div>`;
-            });
+                return `<div class="pipeline-col">
+                <div class="pipeline-head"><span class="pipeline-head-label">${esc(label)}${STEP_NAMES[label] ? ' — ' + STEP_NAMES[label] : ''}</span><span class="pipeline-badge">${rows.length}</span></div>
+                <div class="pipeline-cards">${cards}${rows.length > 8 ? `<div class="pipeline-more">+${rows.length - 8} more</div>` : ''}</div>
+            </div>`;
+            }).join('') || '<div class="pipeline-col"><div class="pipeline-empty">No leads</div></div>';
         }
 
         function dateKey(d) {
             const dt = new Date(d);
             return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
         }
-        function subtractWorkdays(startDate, workdays) {
-            const d = new Date(startDate);
-            d.setHours(0, 0, 0, 0);
-            let remaining = workdays;
-            while (remaining > 0) {
-                d.setDate(d.getDate() - 1);
-                const dow = d.getDay(); // 0=Sun, 6=Sat
-                if (dow !== 0 && dow !== 6) remaining--;
-            }
-            return d;
-        }
-        function todayMinusWorkdayKey(workdays) {
-            return dateKey(subtractWorkdays(new Date(), workdays));
-        }
+        function fmtDate(iso) { return iso ? new Date(iso).toLocaleDateString() : '—'; }
         function countWorkdaysBetween(from, to) {
             const start = new Date(from); start.setHours(0, 0, 0, 0);
             const end = new Date(to); end.setHours(0, 0, 0, 0);
@@ -3330,8 +3530,9 @@
             return count;
         }
         function dayLabel(r) {
-            if (r.drip_step) return String(r.drip_step).trim();
-            if (r.sequence_day) return 'Day ' + r.sequence_day;
+            const step = String(r.drip_step || r.sequence_day || '').trim();
+            if (step) return step.replace(/^(?:day\s*)?(\d+)$/i, 'Day $1'); // "day 3" and "3" -> "Day 3"
+            // No step in the sheet: estimate it from the send date
             if (!r.sent_at) return '—';
             const today = new Date();
             const workdaysDiff = countWorkdaysBetween(new Date(r.sent_at), today);
@@ -3340,20 +3541,17 @@
             if (workdaysDiff === 4) return 'Day 5';
             return 'Day ' + (workdaysDiff + 1);
         }
-        function rowsForDayOffset(rows, offset) {
-            const stepLabels = { 0: ['day 1', '1'], 3: ['day 3', '3'], 5: ['day 5', '5'] };
-            const labels = stepLabels[offset];
-            if (labels) {
-                const byStep = rows.filter(r => r.drip_step && labels.includes(r.drip_step.toLowerCase().trim()));
-                if (byStep.length) return byStep;
-            }
-            // offset here is calendar offset used as step identifier (0, 3, 5)
-            // map to actual workdays back: Day1=0, Day3=2 workdays back, Day5=4 workdays back
-            const workdayMap = { 0: 0, 3: 2, 5: 4 };
-            const wdBack = workdayMap[offset] !== undefined ? workdayMap[offset] : offset;
-            const target = wdBack === 0 ? dateKey(new Date()) : todayMinusWorkdayKey(wdBack);
-            return rows.filter(r => r.sent_at && dateKey(r.sent_at) === target);
+        // Step buckets come from the data: Day 1, Day 3, Day 5 and, for some senders, Day 7
+        function stepsOf(rows) { return [...new Set(rows.map(dayLabel))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })); }
+        function rowsForStep(rows, label) { return rows.filter(r => dayLabel(r) === label); }
+        function stepClass(label) { return label.toLowerCase().replace(/[^a-z0-9]/g, ''); }
+        function statusLabel(s) { return s === 'invalid_email' ? 'Invalid' : s; }
+        function renderStepFilter() {
+            const sel = document.getElementById('filterStep'), steps = stepsOf(ALL_ROWS), keep = sel.value;
+            sel.innerHTML = '<option value="">All days</option>' + steps.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+            sel.value = steps.includes(keep) ? keep : '';
         }
+
         /* ============ TABLE ============ */
         document.querySelectorAll('th.sortable').forEach(th => th.onclick = () => {
             const k = th.dataset.sort;
@@ -3364,18 +3562,16 @@
 
         function renderTable() {
             const sf = document.getElementById('filterStatus').value;
-            const tf = document.getElementById('filterStep').value; // "" = all, "0".."6" = offset
+            const tf = document.getElementById('filterStep').value; // "" = all, else a step label
             const q = (document.getElementById('search').value || '').toLowerCase().trim();
             let rows = ALL_ROWS.slice();
             if (sf) rows = rows.filter(r => r.status === sf);
+            const vf = document.getElementById('filterVariant').value;
+            if (vf) rows = rows.filter(r => r.variant === vf);
 
             // breakdownStepFilter (from clicking a step row) takes priority over the dropdown
-            if (breakdownStepFilter) {
-                const offsets = { day1: 0, day3: 3, day5: 5 };
-                rows = rowsForDayOffset(rows, offsets[breakdownStepFilter]);
-            } else if (tf !== '') {
-                rows = rowsForDayOffset(rows, parseInt(tf, 10));
-            }
+            const step = breakdownStepFilter || tf;
+            if (step) rows = rowsForStep(rows, step);
 
             if (q) rows = rows.filter(r => (r.contact_name || '').toLowerCase().includes(q) || (r.email || '').toLowerCase().includes(q) || (r.company || '').toLowerCase().includes(q) || (r.subject || '').toLowerCase().includes(q) || (r.body || '').toLowerCase().includes(q));
 
@@ -3383,20 +3579,21 @@
 
             document.getElementById('log-count').textContent = rows.length;
             const tbody = document.getElementById('log-tbody');
-            if (!rows.length) { tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:36px;color:var(--muted);">No records match.</td></tr>'; return; }
+            if (!rows.length) { tbody.innerHTML = '<tr><td colspan="10"style="text-align:center;padding:36px;color:var(--muted);">No records match.</td></tr>'; return; }
 
             tbody.innerHTML = rows.slice(0, 300).map(r => {
-                const status = (r.status || 'replied').toLowerCase();
-                const safe = JSON.stringify(r).replace(/'/g, "&apos;");
-                return `<tr onclick='openDrawer(${safe})'>
+                const safe = esc(JSON.stringify(r));
+                return `<tr onclick="openDrawer(${safe})">
             <td>${esc(r.contact_name || '—')}</td>
             <td class="td-mono">${esc(r.email || '—')}</td>
             <td class="td-mono td-muted">${esc(r.company || '—')}</td>
-<td class="td-mono td-muted">${dayLabel(r)}</td>            <td><span class="badge ${status}">${status}</span></td>
-            <td class="td-mono td-muted">${r.sent_at ? new Date(r.sent_at).toLocaleString() : '—'}</td>
+<td class="td-mono td-muted">${esc(dayLabel(r))}</td>
+            <td class="td-mono td-muted">${esc(r.variant || '—')}</td>
+            <td><span class="badge ${esc(r.status)}">${esc(statusLabel(r.status))}</span></td>
+            <td class="td-mono td-muted">${fmtDate(r.sent_at)}</td>
             <td style="font-size:12.5px;font-weight:500;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(r.subject || '—')}</td>
             <td class="td-body-preview">${esc(r.body || '—')}</td>
-            <td><button class="row-action" onclick='event.stopPropagation();openDrawer(${safe})'>View</button></td>
+            <td><button class="row-action" onclick="event.stopPropagation();openDrawer(${safe})">View</button></td>
         </tr>`;
             }).join('');
         }        /* ============ DRAWER ============ */
@@ -3406,14 +3603,15 @@
         <div class="dr-row"><div class="dr-label">Email</div><div class="dr-value mono">${esc(r.email || '—')}</div></div>
         <div class="dr-row"><div class="dr-label">Company</div><div class="dr-value">${esc(r.company || '—')}</div></div>
         <div class="dr-row"><div class="dr-label">Phone</div><div class="dr-value mono">${esc(r.phone || '—')}</div></div>
-        <div class="dr-row"><div class="dr-label">Workspace</div><div class="dr-value">${esc(r.employee || '—')}</div></div>
+        <div class="dr-row"><div class="dr-label">Workspace</div><div class="dr-value">${esc(displayName(r.employee) || '—')}</div></div>
         <div class="dr-row"><div class="dr-label">Drip Step</div><div class="dr-value mono">${esc(r.drip_step || '—')}${r.sequence_day ? ' · Day ' + r.sequence_day : ''}</div></div>
-<div class="dr-row"><div class="dr-label">Status</div><div class="dr-value"><span class="badge ${esc(r.status)}">${esc(r.status)}</span></div></div>
-        <div class="dr-row"><div class="dr-label">Sent At</div><div class="dr-value mono">${r.sent_at ? new Date(r.sent_at).toLocaleString() : '—'}</div></div>
+        <div class="dr-row"><div class="dr-label">Variant</div><div class="dr-value mono">${esc(r.variant || '—')}</div></div>
+<div class="dr-row"><div class="dr-label">Status</div><div class="dr-value"><span class="badge ${esc(r.status)}">${esc(statusLabel(r.status))}</span></div></div>
+        <div class="dr-row"><div class="dr-label">Sent At</div><div class="dr-value mono">${fmtDate(r.sent_at)}</div></div>
         <div class="dr-row"><div class="dr-label">Workflow ID</div><div class="dr-value mono">${esc(r.workflow_id || '—')}</div></div>
         <div class="dr-row"><div class="dr-label">Subject</div><div class="dr-value">${esc(r.subject || '—')}</div></div>
         <div class="dr-actions">
-            ${r.status === 'failed' ? `<button class="btn btn-primary" onclick='retryOne("${esc(r.id)}")'>Retry Send</button>` : ''}
+            ${r.status === 'invalid_email' ? `<button class="btn btn-primary" onclick='retryOne("${esc(r.id)}")'>Retry Send</button>` : ''}
             <button class="btn btn-secondary" onclick='copyText(${JSON.stringify(r.email || "")})'>Copy email</button>
             <button class="btn btn-ghost" onclick='closeDrawer()'>Close</button>
         </div>`;
@@ -3430,7 +3628,7 @@
         }
         function exportCSV() {
             if (!ALL_ROWS.length) return toast('Nothing to export', 'error');
-            const headers = ['contact_name', 'email', 'company', 'phone', 'drip_step', 'sequence_day', 'status', 'employee', 'workflow_id', 'sent_at', 'subject']; const csv = [headers.join(',')].concat(ALL_ROWS.map(r => headers.map(h => `"${String(r[h] || '').replace(/"/g, '""')}"`).join(','))).join('\n');
+            const headers = ['contact_name', 'email', 'company', 'phone', 'drip_step', 'sequence_day', 'variant', 'status', 'employee', 'workflow_id', 'sent_at', 'subject']; const csv = [headers.join(',')].concat(ALL_ROWS.map(r => headers.map(h => `"${String((h === 'sent_at' && r[h] ? dateKey(r[h]) : r[h]) || '').replace(/"/g, '""')}"`).join(','))).join('\n');
             const blob = new Blob([csv], { type: 'text/csv' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a'); a.href = url; a.download = `vmh-${activeCampaignId || 'export'}-${Date.now()}.csv`; a.click();
@@ -3462,7 +3660,7 @@
             loadState();
             buildTree();
             showGlobalMaster(document.getElementById('nav-global-master'));
-            renderChart(14); renderDonut(); renderHeatmap(); renderFunnel();
+            renderChart(14); renderDonut(); renderWeekdays(); renderFunnel();
 
             // Build WORKSPACES from the config sheet
             await loadConfig();

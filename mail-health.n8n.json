@@ -1,0 +1,307 @@
+{
+  "name": "Daily mail health (mail-tester)",
+  "nodes": [
+    {
+      "id": "mh-1",
+      "name": "Daily 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "mh-2",
+      "name": "Build tests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// One test email per sender. Subject/body mirror the real Day 1 email, with a fake lead.\n// Update them when your outreach copy or signature changes, so the score stays realistic.\nconst USER = 'vertex'; // mail-tester username\nconst tail = \"We've worked with 50+ creators across the world and have a team of 4+ professional video editors.\\n\\nJust reply \\\"yes\\\" with any raw clip, and we'll send you back a free 60-second edit.\\n\\nBest,\\n\";\nconst senders = [\n  { client: 'dhrumil', from_email: 'dhrumil@vertexmediahouse.com', subject: 'Editing support for your videos, Alex',\n    body: 'Alex,\\n\\nYour October compilation did really well, your audience is clearly loyal.\\n\\nCompilations take hours of sorting and cutting to get the timing right.\\n\\nAt Vertex Media House we handle the full edit, so you can focus on finding the best clips. ' + tail + 'Dhrumil' },\n  { client: 'hardik', from_email: 'hardik@vertexmediahouse.com', subject: 'Turning your reactions into Shorts, Alex',\n    body: 'Alex,\\n\\nYour last reaction shows you know what your audience wants.\\n\\nThose moments work best when they are cut into Shorts quickly, while the interest is still there.\\n\\nAt Vertex Media House we edit your reactions and turn the best moments into ready-to-post Shorts, fast. ' + tail + 'Hardik' },\n  { client: 'drew', from_email: 'drew@vertexmediahouse.com', subject: 'Editing your reactions',\n    body: 'Alex,\\n\\nYour latest reaction was a fun pick.\\n\\nWith two cameras there is twice the footage to sync and edit every time.\\n\\nAt Vertex Media House we edit multi-cam reactions end to end, from syncing to captions and Shorts. ' + tail + 'Drew' },\n];\nreturn senders.map(s => {\n  // Random suffix: anyone who knows the ID can open the report\n  const id = USER + '-' + s.client + '-' + Date.now() + Math.random().toString(36).slice(2, 10);\n  return { json: { ...s, id, to: id + '@srv1.mail-tester.com' } };\n});"
+      }
+    },
+    {
+      "id": "mh-3",
+      "name": "Gmail Dhrumil",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Build tests').all()[0].json.to }}",
+        "subject": "={{ $('Build tests').all()[0].json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Build tests').all()[0].json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "webhookId": "mh-gmail-0"
+    },
+    {
+      "id": "mh-4",
+      "name": "Gmail Hardik",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Build tests').all()[1].json.to }}",
+        "subject": "={{ $('Build tests').all()[1].json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Build tests').all()[1].json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "webhookId": "mh-gmail-1"
+    },
+    {
+      "id": "mh-5",
+      "name": "Gmail Drew",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Build tests').all()[2].json.to }}",
+        "subject": "={{ $('Build tests').all()[2].json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Build tests').all()[2].json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "webhookId": "mh-gmail-2"
+    },
+    {
+      "id": "mh-6",
+      "name": "Wait 5 min",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "amount": 5,
+        "unit": "minutes"
+      },
+      "executeOnce": true,
+      "webhookId": "mh-wait"
+    },
+    {
+      "id": "mh-7",
+      "name": "Reload tests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "jsCode": "return $('Build tests').all().map(t => ({ json: t.json }));"
+      }
+    },
+    {
+      "id": "mh-8",
+      "name": "Get score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "url": "=https://www.mail-tester.com/{{ $json.id }}?format=json",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "mh-9",
+      "name": "Make rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// One row per sender, also when the test failed, so a missing score is visible.\nconst tests = $('Build tests').all();\nreturn $input.all().map((item, i) => {\n  const r = item.json, t = tests[i].json;\n  const ok = r.status === true && /^-?[\\d.]+\\s*\\/\\s*10/.test(r.displayedMark || '');\n  const text = v => String(v || '').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\n  const sig = r.signature?.subtests || {};\n  return { json: {\n    date: $now.toFormat('yyyy-MM-dd'),\n    from_email: t.from_email,\n    score: ok ? parseFloat(r.displayedMark) : '',\n    spf: sig.spf?.status || '',\n    dkim: sig.dkim?.status || '',\n    dmarc: sig.dmarc?.status || '',\n    spam_score: r.spamAssassin?.score ?? '',\n    blacklists: text(r.blacklists?.title),\n    result: ok ? 'ok' : 'error',\n    message: text(r.title || r.error?.message || 'No response'),\n  } };\n});"
+      }
+    },
+    {
+      "id": "mh-10",
+      "name": "Save to health tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "14-IiPgMYUHFkXygNvt9l-LS0u2ds3jiMkFfY2Sc_glA"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "health"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Daily 9:00": {
+      "main": [
+        [
+          {
+            "node": "Build tests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build tests": {
+      "main": [
+        [
+          {
+            "node": "Gmail Dhrumil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Dhrumil": {
+      "main": [
+        [
+          {
+            "node": "Gmail Hardik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Hardik": {
+      "main": [
+        [
+          {
+            "node": "Gmail Drew",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Drew": {
+      "main": [
+        [
+          {
+            "node": "Wait 5 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5 min": {
+      "main": [
+        [
+          {
+            "node": "Reload tests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reload tests": {
+      "main": [
+        [
+          {
+            "node": "Get score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get score": {
+      "main": [
+        [
+          {
+            "node": "Make rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make rows": {
+      "main": [
+        [
+          {
+            "node": "Save to health tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false
+}

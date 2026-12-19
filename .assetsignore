@@ -1,0 +1,12 @@
+.git
+.wrangler
+node_modules
+netlify
+src
+.env
+.dev.vars
+*.js
+*.json
+*.jsonc
+*.toml
+*.md
