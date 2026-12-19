@@ -2096,6 +2096,13 @@
                         <span class="nav-badge global-badge"
                             style="background:var(--violet-soft);color:var(--violet);">ALL</span>
                     </button>
+                    <button class="nav-item" id="nav-health" onclick="showHealthView(this)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6z" />
+                            <polyline points="9 12 11 14 15 10" />
+                        </svg>
+                        Mail Health
+                    </button>
                 </div>
             </div>
 
@@ -2218,6 +2225,25 @@
                         <div class="panel-title">Mail health</div>
                         <div class="panel-sub">Latest mail-tester score per sender · chart shows the last 30 days</div>
                         <div class="camp-breakdown" id="global-health"></div>
+                    </div>
+                </div>
+
+                <!-- ===== MAIL HEALTH VIEW ===== -->
+                <div id="health-view" class="view">
+                    <div class="panel">
+                        <div class="table-scroll">
+                            <table>
+                                <thead>
+                                    <tr><th>User</th><th>Sender</th><th>Score</th><th>SPF</th><th>DKIM</th><th>DMARC</th><th>Blacklists</th><th>Last test</th></tr>
+                                </thead>
+                                <tbody id="health-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div style="margin-top:20px;">
+                        <div class="panel-title">Score trend</div>
+                        <div class="panel-sub">Last 30 days per sender</div>
+                        <div class="camp-breakdown" id="health-cards"></div>
                     </div>
                 </div>
 
@@ -2636,6 +2662,7 @@
             currentView = name;
             document.getElementById('global-master-view').classList.toggle('active', name === 'global-master');
             document.getElementById('user-master-view').classList.toggle('active', name === 'user-master');
+            document.getElementById('health-view').classList.toggle('active', name === 'health');
             document.getElementById('campaigns-list-view').classList.toggle('active', name === 'campaigns-list');
             document.getElementById('main-dash-view').style.display = (name === 'campaign') ? 'flex' : 'none';
             document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -2662,6 +2689,16 @@
             document.getElementById('topbar-chips').innerHTML = `<div class="user-chip master-active"><div class="user-chip-avatar" style="background:${esc(col)}">${esc((ws?.name || 'U').slice(0, 1).toUpperCase())}</div>${esc(displayName(ws?.name || ''))}</div>`;
             document.getElementById('user-master-badge').textContent = displayName(ws?.name || 'User') + ' — Master Dashboard';
             renderUserMaster(wsId);
+        }
+
+        function showHealthView(btn) {
+            setActiveView('health');
+            if (btn) btn.classList.add('active');
+            document.getElementById('wf-name').textContent = 'Mail Health';
+            document.getElementById('wf-meta').textContent = 'Every sender side by side · latest mail-tester result';
+            document.getElementById('topbar-chips').innerHTML = '';
+            buildTree();
+            renderHealthView();
         }
 
         function showCampaignsView(btn) {
@@ -2941,6 +2978,7 @@
             if (currentView === 'global-master') renderGlobalMaster();
             else if (currentView === 'campaigns-list') renderCampaignsList();
             else if (currentView === 'user-master') renderUserMaster(activeWsId);
+            else if (currentView === 'health') renderHealthView();
         }
 
         async function loadData() {
@@ -3009,6 +3047,7 @@
             }
             else if (currentView === 'user-master') loadUserMasterData(activeWsId);
             else if (currentView === 'global-master') loadGlobalData();
+            else if (currentView === 'health') loadHealth().then(() => { hideError(); renderHealthView(); toast('Mail health refreshed', 'success'); }).catch(e => showError(`${e.message} (Mail health)`));
         }
 
         /* ============ GLOBAL MASTER DATA ============ */
@@ -3145,6 +3184,25 @@
                 const data = days.map(d => byDay[dateKey(d)] ?? null);
                 new Chart(c, { type: 'line', data: { labels: days.map(d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })), datasets: [{ data, borderColor: C.info, borderWidth: 2, spanGaps: true, pointRadius: 2.5, pointBackgroundColor: C.info, clip: false }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { ...tOpts(), displayColors: false, callbacks: { label: x => x.parsed.y + '/10' } } }, scales: { x: { ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 4 }, grid: { display: false } }, y: { min: 0, max: 10, ticks: { color: C.text, font: { family: "'DM Sans'", size: 10 }, stepSize: 5 }, grid: { color: C.grid } } } } });
             });
+        }
+
+        // Config senders plus any tested address, so a sender with no test yet still shows up.
+        function renderHealthView() {
+            const owner = {};
+            WORKSPACES.forEach(ws => ws.campaigns.forEach(c => { if (c.from_email) owner[c.from_email.toLowerCase()] ||= ws; }));
+            const emails = [...new Set([...Object.keys(owner), ...HEALTH.map(h => h.email)])];
+            const latest = e => HEALTH.filter(h => h.email === e).pop();
+            // Lowest score first: the sender that needs attention sits on top. Untested go last.
+            emails.sort((a, b) => (latest(a)?.ok ? latest(a).score : latest(a) ? -1 : 99) - (latest(b)?.ok ? latest(b).score : latest(b) ? -1 : 99));
+            document.getElementById('health-tbody').innerHTML = emails.length ? emails.map(e => {
+                const h = latest(e), ws = owner[e];
+                const user = ws ? `<span style="display:inline-flex;align-items:center;gap:7px;"><span class="user-chip-avatar" style="background:${esc(ws.color)}">${esc(ws.name.slice(0, 1).toUpperCase())}</span>${esc(displayName(ws.name))}</span>` : '<span style="color:var(--muted)">—</span>';
+                const tail = !h ? `<td colspan="6" style="color:var(--muted)">No test yet</td>`
+                    : !h.ok ? `<td style="color:var(--danger);font-weight:600">Failed</td><td colspan="4" style="color:var(--muted)">${esc(h.message || 'No reason given')}</td><td class="td-mono">${fmtDate(h.date)}</td>`
+                    : `<td style="color:${scoreColor(h.score)};font-weight:700">${h.score}/10</td><td>${authChip('SPF', h.spf)}</td><td>${authChip('DKIM', h.dkim)}</td><td>${authChip('DMARC', h.dmarc)}</td><td>${esc(h.blacklists || '—')}</td><td class="td-mono">${fmtDate(h.date)}</td>`;
+                return `<tr style="cursor:default"><td>${user}</td><td class="td-mono">${esc(e)}</td>${tail}</tr>`;
+            }).join('') : '<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted)">No senders yet.</td></tr>';
+            renderHealth('health-cards', emails);
         }
 
         /* ============ RENDER: MASTER STATS (shared) ============ */
